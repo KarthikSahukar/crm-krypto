@@ -20,6 +20,7 @@
             <section class="card">
                 <h3>Create New Customer (Pillar 1)</h3>
                 <form id="customer-form">
+                    <input type="hidden" id="cust-id">
                     <div class="form-group">
                         <label for="name">Name</label>
                         <input type="text" id="cust-name" required>
@@ -37,6 +38,7 @@
                         <input type="text" id="cust-company">
                     </div>
                     <button type="submit">Create Customer</button>
+                    <button type="button" id="cancel-edit-btn" style="display:none; background-color: #6c757d; margin-left: 10px;">Cancel</button>
                 </form>
             </section>
 
@@ -61,6 +63,13 @@
                 </form>
             </section>
         </div>
+
+        <section class="card">
+            <h3>Existing Customers</h3>
+            <ul id="customer-list">
+                </ul>
+        </section>
+
 
         <section class="card">
             <h3>Existing Support Tickets</h3>

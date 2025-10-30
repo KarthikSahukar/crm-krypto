@@ -1,6 +1,7 @@
 import firebase_admin
 from firebase_admin import credentials, firestore, auth
 from flask import Flask, request, jsonify, render_template, redirect, url_for
+from functools import wraps # --- NEW ---
 
 # Initialize Flask App
 app = Flask(__name__)
@@ -52,7 +53,7 @@ def login_page():
 
 # --- API Routes (The "Brain") ---
 
-# [cite_start]Pillar 1: Create Customer 
+# Pillar 1: Create Customer 
 @app.route('/api/customer', methods=['POST'])
 # @check_auth # We'll add auth protection in the next step
 def create_customer():
@@ -86,7 +87,91 @@ def create_customer():
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
-# [cite_start]Pillar 2: Create Support Ticket 
+# --- NEW: GET, UPDATE, DELETE for Customer (Pillar 1) ---
+
+@app.route('/api/customer/<customer_id>', methods=['GET'])
+# @check_auth
+def get_customer(customer_id):
+    """Gets a single customer by their ID."""
+    try:
+        doc = db.collection('customers').document(customer_id).get()
+        if not doc.exists:
+            return jsonify({"error": "Customer not found"}), 404
+        
+        customer = doc.to_dict()
+        customer['id'] = doc.id
+        return jsonify(customer), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@app.route('/api/customer/<customer_id>', methods=['PUT'])
+# @check_auth
+def update_customer(customer_id):
+    """Updates an existing customer."""
+    try:
+        data = request.json
+        customer_ref = db.collection('customers').document(customer_id)
+        
+        if not customer_ref.get().exists:
+            return jsonify({"error": "Customer not found"}), 404
+            
+        # Basic validation
+        if not data.get('name') or not data.get('email'):
+            return jsonify({"error": "Name and email are required"}), 400
+        
+        # Update in Firestore
+        customer_ref.update({
+            'name': data.get('name'),
+            'email': data.get('email'),
+            'phone': data.get('phone', ''),
+            'company': data.get('company', ''),
+        })
+        
+        # Logging
+        db.collection('logs').add({
+            'action': 'UPDATE_CUSTOMER',
+            'customerId': customer_ref.id,
+            'timestamp': firestore.SERVER_TIMESTAMP,
+            # 'user': request.user['uid']
+        })
+        
+        return jsonify({"success": True, "id": customer_ref.id}), 200
+        
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@app.route('/api/customer/<customer_id>', methods=['DELETE'])
+# @check_auth
+def delete_customer(customer_id):
+    """Deletes a customer."""
+    try:
+        customer_ref = db.collection('customers').document(customer_id)
+        
+        if not customer_ref.get().exists:
+            return jsonify({"error": "Customer not found"}), 404
+            
+        customer_ref.delete()
+        
+        # Logging
+        db.collection('logs').add({
+            'action': 'DELETE_CUSTOMER',
+            'customerId': customer_id,
+            'timestamp': firestore.SERVER_TIMESTAMP,
+            # 'user': request.user['uid']
+        })
+        
+        # Note: You might also want to delete associated tickets or handle them.
+        # For now, we'll just delete the customer.
+        
+        return jsonify({"success": True}), 200
+        
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+# --- END NEW ---
+
+
+# Pillar 2: Create Support Ticket 
 @app.route('/api/ticket', methods=['POST'])
 # @check_auth
 def create_ticket():
@@ -123,7 +208,8 @@ def create_ticket():
 @app.route('/api/customers', methods=['GET'])
 def get_customers():
     customers = []
-    docs = db.collection('customers').stream()
+    # --- NEW: Order by name ---
+    docs = db.collection('customers').order_by('name').stream()
     for doc in docs:
         customer = doc.to_dict()
         customer['id'] = doc.id

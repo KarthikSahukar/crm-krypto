@@ -2,18 +2,14 @@
 document.addEventListener("DOMContentLoaded", () => {
   
     // --- START FIREBASE CONFIG ---
-    // PASTE YOUR FIREBASE 'firebaseConfig' OBJECT HERE
-
-// PASTE YOUR FIREBASE 'firebaseConfig' OBJECT HERE
     const firebaseConfig = {
         apiKey: "AIzaSyCdA_bqs5B1JlHkWhoIY2IRK2l_LxZqg1E",
         authDomain: "crm-kyrptonite.firebaseapp.com",
         projectId: "crm-kyrptonite",
         storageBucket: "crm-kyrptonite.firebasestorage.app",
-        messagingSenderId: "YOUR_SENDER_ID",
+        messagingSenderId: "300585852767",
         appId: "1:300585852767:web:3894c07229aa0aa1b1a0ea"
     };
-// --- END FIREBASE CONFIG ---
     // --- END FIREBASE CONFIG ---
 
     // Initialize Firebase
@@ -32,8 +28,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const ticketForm = document.getElementById("ticket-form");
     const ticketCustomerSelect = document.getElementById("ticket-customer");
     const ticketList = document.getElementById("ticket-list");
-
-   
+    
+    // --- NEW: References for Customer CRUD ---
+    const customerList = document.getElementById("customer-list");
+    const cancelEditBtn = document.getElementById("cancel-edit-btn");
 
     // Listen for auth state changes
 // --- Authentication (Sprint 1) ---
@@ -107,21 +105,31 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
 
-
-    
+    // --- NEW: Updated Customer Form (Handles Create and Update) ---
     if (customerForm) {
         customerForm.addEventListener("submit", async (e) => {
             e.preventDefault();
+            
             const customerData = {
                 name: document.getElementById("cust-name").value,
                 email: document.getElementById("cust-email").value,
                 phone: document.getElementById("cust-phone").value,
                 company: document.getElementById("cust-company").value,
             };
+            
+            // Check if we are updating or creating
+            const customerId = document.getElementById("cust-id").value;
+            let url = '/api/customer';
+            let method = 'POST';
+
+            if (customerId) {
+                url = `/api/customer/${customerId}`;
+                method = 'PUT';
+            }
 
             // Call our Flask API
-            const response = await fetch('/api/customer', {
-                method: 'POST',
+            const response = await fetch(url, {
+                method: method,
                 headers: {
                     'Content-Type': 'application/json',
                     // 'Authorization': `Bearer ${await auth.currentUser.getIdToken()}` // Add this later
@@ -130,15 +138,19 @@ document.addEventListener("DOMContentLoaded", () => {
             });
 
             if (response.ok) {
-                alert('Customer created!');
-                customerForm.reset();
+                alert(customerId ? 'Customer updated!' : 'Customer created!');
+                resetCustomerForm(); // Reset form to create mode
                 loadCustomers(); // Refresh the customer list
             } else {
-                alert('Error creating customer.');
+                alert(customerId ? 'Error updating customer.' : 'Error creating customer.');
             }
         });
     }
     
+    // --- NEW: Cancel Edit Button ---
+    if (cancelEditBtn) {
+        cancelEditBtn.addEventListener('click', resetCustomerForm);
+    }
     
     if (ticketForm) {
         ticketForm.addEventListener("submit", async (e) => {
@@ -164,19 +176,60 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         });
     }
+    
+    // --- NEW: Event Listeners for Customer List (Edit/Delete) ---
+    if (customerList) {
+        customerList.addEventListener('click', (e) => {
+            if (e.target.classList.contains('edit-btn')) {
+                const id = e.target.dataset.id;
+                startEditCustomer(id);
+            }
+            if (e.target.classList.contains('delete-btn')) {
+                const id = e.target.dataset.id;
+                if (confirm('Are you sure you want to delete this customer? This cannot be undone.')) {
+                    deleteCustomer(id);
+                }
+            }
+        });
+    }
+
 
     // --- Data Loading Functions ---
 
+    // --- NEW: Updated to populate both dropdown and customer list ---
     async function loadCustomers() {
         const response = await fetch('/api/customers');
         const customers = await response.json();
         
         ticketCustomerSelect.innerHTML = '<option value="">Select a customer...</option>'; // Clear
+        customerList.innerHTML = ''; // Clear
+
         customers.forEach(cust => {
+            // Populate ticket dropdown
             const option = document.createElement('option');
             option.value = cust.id;
             option.textContent = `${cust.name} (${cust.email})`;
             ticketCustomerSelect.appendChild(option);
+
+            // Populate customer list
+            const li = document.createElement('li');
+            li.style.borderBottom = '1px solid #eee'; // Adding some style
+            li.style.padding = '10px 0';
+            li.innerHTML = `
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <strong>${cust.name}</strong>
+                        <span style="display: block; font-size: 0.9rem; color: #555;">
+                            ${cust.email} | ${cust.phone || 'No phone'} | ${cust.company || 'No company'}
+                        </span>
+                    </div>
+                    <div>
+                        <button class="edit-btn" data-id="${cust.id}" style="font-size: 0.8rem; padding: 5px 10px;">Edit</button>
+                        <button class="delete-btn" data-id="${cust.id}" style="font-size: 0.8rem; padding: 5px 10px; background-color: #de350b; margin-left: 5px;">Delete</button>
+                    </div>
+                </div>
+            `;
+            customerList.appendChild(li);
         });
     }
 
@@ -193,6 +246,57 @@ document.addEventListener("DOMContentLoaded", () => {
             `;
             ticketList.appendChild(li);
         });
+    }
+
+    // --- NEW: Helper functions for Customer CRUD ---
+
+    async function startEditCustomer(id) {
+        // Fetch the single customer's data
+        const response = await fetch(`/api/customer/${id}`);
+        if (!response.ok) {
+            alert('Error fetching customer details.');
+            return;
+        }
+        const customer = await response.json();
+
+        // Populate the form
+        document.getElementById("cust-id").value = customer.id;
+        document.getElementById("cust-name").value = customer.name;
+        document.getElementById("cust-email").value = customer.email;
+        document.getElementById("cust-phone").value = customer.phone;
+        document.getElementById("cust-company").value = customer.company;
+        
+        // Change form to "Edit Mode"
+        customerForm.closest('.card').querySelector('h3').textContent = `Edit Customer: ${customer.name}`;
+        customerForm.querySelector('button[type="submit"]').textContent = 'Update Customer';
+        cancelEditBtn.style.display = 'inline-block';
+        
+        // Scroll to the form
+        customerForm.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function resetCustomerForm() {
+        customerForm.reset();
+        document.getElementById("cust-id").value = ''; // Clear the ID
+        
+        // Change form back to "Create Mode"
+        customerForm.closest('.card').querySelector('h3').textContent = 'Create New Customer (Pillar 1)';
+        customerForm.querySelector('button[type="submit"]').textContent = 'Create Customer';
+        cancelEditBtn.style.display = 'none';
+    }
+
+    async function deleteCustomer(id) {
+        const response = await fetch(`/api/customer/${id}`, {
+            method: 'DELETE'
+        });
+
+        if (response.ok) {
+            alert('Customer deleted.');
+            loadCustomers(); // Refresh customer list
+            loadTickets(); // Refresh tickets (in case one was associated)
+        } else {
+            alert('Error deleting customer.');
+        }
     }
 
 });
